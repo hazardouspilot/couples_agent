@@ -47,3 +47,7 @@ dialog { max-width: 640px; width: calc(100% - 32px); border: 1px solid var(--lin
 dialog pre { white-space: pre-wrap; }
 #view-private .log li.agent { border-style: dashed; }
 #private-dot { color: #e0a100; }
+#exercise-buttons { display: grid; gap: 6px; }
+#exercise-buttons button::before { content: "Start: "; color: var(--muted); }
+.log li.suggest { max-width: 100%; text-align: center; background: none; }
+.log li.suggest button { margin: 4px; }

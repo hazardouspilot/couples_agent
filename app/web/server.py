@@ -209,7 +209,7 @@ def create_app(model=None, classifier=None, checkpoint_path: str | None = None) 
                 elif kind == "say":
                     _run(live, live.say(role, str(event.get("text", ""))))
                 elif kind == "start_exercise":
-                    _run(live, live.say(role, "Let's do a conflict debrief.", start_exercise=True))
+                    _run(live, live.start_exercise(role, str(event.get("key", "weekly_checkin"))))
                 elif kind == "stop_exercise":
                     _run(live, live.stop_exercise(role))
                 elif kind == "private":

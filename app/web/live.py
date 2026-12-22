@@ -31,7 +31,7 @@ from app.curator import curate_session
 from app.graph import adelete_session_thread, thread_config
 from app.memory import db
 from app.nodes.context import compute_temporal_context
-from app.nodes.exercise import EXERCISE_KEY, EXERCISE_TITLE, expected_speaker
+from app.nodes.exercise import EXERCISES, expected_speaker, get_exercise
 from app.nodes.private import private_thread_id
 from app.observability import TURNS, MetricsCallback, turn_route
 from app.prompts import speaker_message
@@ -108,6 +108,8 @@ class LiveSession:
         self.sockets[role].add(ws)
         await self._send(ws, {"type": "hello", "role": role, "names": self.names,
                               "gap": self.gap, "log": self.log,
+                              "exercises": [{"key": e.key, "label": e.label}
+                                            for e in EXERCISES.values()],
                               "private_log": self.private_log[role]})
         await self._send(ws, self.status())
         await self.broadcast(self.presence(), log=False)
@@ -118,7 +120,18 @@ class LiveSession:
 
     # --- a turn ---
 
-    async def say(self, role: str, text: str, start_exercise: bool = False):
+    async def start_exercise(self, role: str, key: str):
+        chosen = get_exercise(key)
+        if chosen is None:
+            return
+        if self.exercise:
+            await self.send_to(role, {"type": "notice", "text":
+                                      f"You're in the {self.exercise}. Stop it first to "
+                                      "start another."})
+            return
+        await self.say(role, f"Let's do the {chosen.title}.", start_exercise=chosen.key)
+
+    async def say(self, role: str, text: str, start_exercise: str | None = None):
         text = (text or "").strip()[:MAX_MESSAGE_CHARS]
         if not text:
             return
@@ -134,7 +147,7 @@ class LiveSession:
                             "You can answer when it's your turn."})
                 return
 
-            extra = ({"active_exercise": EXERCISE_KEY, "exercise_step": -1}
+            extra = ({"active_exercise": start_exercise, "exercise_step": -1}
                      if start_exercise else {})
             turn = {"messages": [speaker_message(text, role, self.names)], "speaker": role, **extra}
             if self.first_turn:
@@ -165,7 +178,8 @@ class LiveSession:
                 await self._finish(curate=False, reason="safety")
                 return
             await self.broadcast({"type": "agent", "text": state["messages"][-1].text})
-            self.exercise = EXERCISE_TITLE if state.get("active_exercise") else None
+            chosen = get_exercise(state.get("active_exercise"))
+            self.exercise = chosen.title if chosen else None
             self.expected = expected_speaker(state)
             await self.broadcast(self.status(), log=False)
 

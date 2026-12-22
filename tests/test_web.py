@@ -134,7 +134,7 @@ def test_exercise_question_only_takes_the_expected_partners_answer(web):
     with _ws(client, tokens["partner_a"]) as a, _ws(client, tokens["partner_b"]) as b:
         _until(a, "hello")
         _until(b, "hello")
-        a.send_json({"type": "start_exercise"})
+        a.send_json({"type": "start_exercise", "key": "conflict_debrief"})
         assert "conflict debrief" in _until(b, "agent")["text"]
         status = _until(b, "status")
         while status["busy"]:
@@ -279,3 +279,20 @@ def test_end_session_deletes_the_private_threads(web):
     cp = client.app.state.hub.checkpointer
     assert client.portal.call(cp.aget_tuple, live.private_config("partner_a")) is None
     assert live.private_log["partner_a"] == []
+
+
+def test_weekly_checkin_starts_from_the_menu_and_names_the_exercise(web):
+    client, _ = web
+    tokens = _register_both(client)
+    with _ws(client, tokens["partner_a"]) as a:
+        hello = _until(a, "hello")
+        assert [e["key"] for e in hello["exercises"]][0] == "weekly_checkin"
+        a.send_json({"type": "start_exercise", "key": "weekly_checkin"})
+        assert "weekly check-in" in _until(a, "agent")["text"]
+        status = _until(a, "status")
+        while status["busy"]:
+            status = _until(a, "status")
+        assert status["exercise"] == "weekly check-in"
+        assert status["expected"] == "partner_a"
+        a.send_json({"type": "start_exercise", "key": "love_maps"})  # one at a time
+        assert "Stop it first" in _until(a, "notice")["text"]

@@ -128,5 +128,5 @@ def test_cli_debrief_hands_over_and_stop_leaves(monkeypatch, capsys, s):
     out = capsys.readouterr().out
     assert "Jordan: what happened?" in out
     assert "[Over to Riley.]" in out and "Riley: same for you" in out
-    assert "Stopped the debrief" in out
+    assert "Stopped the exercise" in out
     assert "Back to chatting." in out  # after /stop, a normal converse turn

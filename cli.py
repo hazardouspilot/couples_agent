@@ -27,7 +27,7 @@ from app.graph import (
 from app.memory import auth, db, memory_store, timeutil
 from app.model import OfflineChatModel, get_model, get_safety_classifier
 from app.nodes.context import compute_temporal_context
-from app.nodes.exercise import EXERCISE_KEY, expected_speaker
+from app.nodes.exercise import EXERCISES, expected_speaker
 from app.observability import TURNS, MetricsCallback, start_metrics_server, turn_route
 from app.prompts import speaker_message
 from app.resources.crisis_resources import format_crisis_message
@@ -52,8 +52,11 @@ Who's speaking:
   /who                     show who is speaking now
 
 Commands:
+  /checkin                 start your weekly check-in
+  /appreciate              start an appreciation round
+  /lovemaps                start love maps (how well do you know each other's world?)
   /debrief                 start a guided conflict debrief (13 short questions)
-  /stop                    leave the debrief
+  /stop                    leave the exercise
   /memory                  list what's stored about you as a couple
   /memory <n>              show one memory document in full
   /crisis                  show support services immediately
@@ -67,6 +70,9 @@ Anything else is a message from the current speaker.
 """
 
 METRICS_CALLBACK = MetricsCallback()
+
+EXERCISE_COMMANDS = {"/checkin": "weekly_checkin", "/appreciate": "appreciation",
+                     "/lovemaps": "love_maps", "/debrief": "conflict_debrief"}
 
 # Only the couple's own documents; shared reference notes aren't "about" them.
 _MEMORY_SCOPES = {memory_store.SCOPE_COUPLE}
@@ -289,9 +295,10 @@ def run_session(couple_id: int, username: str, model, checkpointer, classifier=N
                 continue
 
             extra = {}
-            if cmd == "/debrief":  # a normal turn that also starts the exercise
-                line = "Let's do a conflict debrief."
-                extra = {"active_exercise": EXERCISE_KEY, "exercise_step": -1}
+            if cmd in EXERCISE_COMMANDS:  # a normal turn that also starts the exercise
+                chosen = EXERCISES[EXERCISE_COMMANDS[cmd]]
+                line = f"Let's do the {chosen.title}."
+                extra = {"active_exercise": chosen.key, "exercise_step": -1}
             speaker, text = parse_turn(line, speaker, names)
             if not text:
                 print(f"Speaking now: {names[speaker]}")
@@ -340,7 +347,7 @@ def stop_exercise(graph, config: dict, first_turn: bool):
         return
     graph.update_state(config, {"active_exercise": None, "exercise_step": -1,
                                 "exercise_answers": {}})
-    print("Stopped the debrief. Back to talking freely.")
+    print("Stopped the exercise. Back to talking freely.")
 
 
 def run_curator(graph, config: dict, model, couple_id: int, session_id: int):

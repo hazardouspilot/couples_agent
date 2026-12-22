@@ -102,6 +102,27 @@ document.querySelectorAll("[data-view]").forEach((b) => {
   });
 });
 
+function buildExerciseButtons(exercises) {
+  const box = $("exercise-buttons");
+  box.replaceChildren();
+  for (const ex of exercises) {
+    const b = document.createElement("button");
+    b.textContent = ex.label;
+    b.addEventListener("click", () => { $("menu").hidden = true; send({ type: "start_exercise", key: ex.key }); });
+    box.appendChild(b);
+  }
+}
+
+function suggestCheckin() {
+  const li = document.createElement("li");
+  li.className = "suggest";
+  const b = document.createElement("button");
+  b.textContent = "Start with your weekly check-in";
+  b.addEventListener("click", () => { li.remove(); send({ type: "start_exercise", key: "weekly_checkin" }); });
+  li.appendChild(b);
+  $("log").appendChild(li);
+}
+
 function onEvent(event) {
   if (event.type === "hello") {
     $("log").replaceChildren();
@@ -111,6 +132,8 @@ function onEvent(event) {
     addItem("notice", welcome);
     if (me.offline) addItem("notice", "No API key is set on the server, so the companion can't reply yet.");
     event.log.forEach(render);
+    buildExerciseButtons(event.exercises);
+    if (!event.log.length) suggestCheckin();
     $("private-log").replaceChildren();
     event.private_log.forEach(renderPrivate);
   } else if (event.type === "presence") {
@@ -123,7 +146,8 @@ function onEvent(event) {
     else if (event.expected) bits.push(event.expected === me.role ? "Your turn to answer." : `Waiting on ${nameOf(event.expected)}.`);
     $("status").textContent = bits.join(" ");
     $("btn-stop").hidden = !event.exercise;
-    $("btn-debrief").hidden = !!event.exercise;
+    $("exercise-buttons").hidden = !!event.exercise;
+    if (event.exercise) document.querySelectorAll("#log li.suggest").forEach((li) => li.remove());
   } else if (event.type === "private") {
     renderPrivate(event);
   } else if (event.type === "private_status") {
@@ -199,7 +223,6 @@ for (const [box, form] of [["text", "composer"], ["private-text", "private-compo
 
 $("menu-btn").addEventListener("click", () => { $("menu").hidden = !$("menu").hidden; });
 const menuAction = (id, fn) => $(id).addEventListener("click", () => { $("menu").hidden = true; fn(); });
-menuAction("btn-debrief", () => send({ type: "start_exercise" }));
 menuAction("btn-stop", () => send({ type: "stop_exercise" }));
 menuAction("btn-support", () => send({ type: "support" }));
 menuAction("btn-end", () => {

@@ -48,6 +48,7 @@ How it works (`app/web/`):
 - **Support services** from the menu show only on the device of the partner who asked, with no model call and nothing logged.
 - **End session** runs the curator, then deletes the thread, as `/quit` does in the CLI. The on-screen log lives in memory only and is dropped with it. An abuse flag ends the session for both devices with no model reply (the IPV protocol).
 - **Just me** (the private box): each partner can talk to the companion alone on their own device. It runs on a separate graph and thread per partner (`app/nodes/private.py`): `load_context -> safety_gate -> coach | private_crisis -> private_check`. The joint graph never holds a private message, so nothing can leak into the shared conversation, and nothing private is curated into memory; the threads are deleted at session end. A private abuse disclosure shows support services on that device only and does not end the joint session, which would signal to the other partner that something was said.
+- **Exercises** (menu, or `/checkin`, `/appreciate`, `/lovemaps`, `/debrief` in the CLI): a weekly check-in, an appreciation round, love maps (questions rotate each session) and the conflict debrief. They're data in `app/nodes/exercise_catalogue.py`, walked by one engine in `exercise.py`, so a new exercise is a new entry, not new graph code. A new session offers the weekly check-in first.
 - `/metrics` is served by the same app.
 
 ## How a turn works
@@ -64,7 +65,7 @@ START -> load_context -> safety_gate --(flagged)--> crisis --(abuse, joint sessi
 
 - **safety_gate** is the only way past START. A regex runs first. If the regex finds nothing, an LLM classifier also checks the message. A flag from either one sends the turn to `crisis`, where **code** shows the Australian crisis services before the model writes a short handoff reply. If one partner discloses abuse in a joint session, the session ends with no model call (the IPV protocol).
 - **converse** answers using memory tools (`ToolNode`). The model never sees `couple_id`; tool scope is enforced in code.
-- **exercise** is a 13-step conflict debrief written as a per-turn state machine. The questions are code, and the model writes one reflection at the end. Because each answer is a new turn, every answer passes through the safety gate.
+- **exercise** walks one of the catalogued exercises (weekly check-in, appreciation round, love maps, conflict debrief) as a per-turn state machine. The questions are code, and the model writes one reflection at the end. Because each answer is a new turn, every answer passes through the safety gate.
 - **output_check** replaces a reply that takes sides or diagnoses, and adds crisis resources if the reply itself trips the safety regex.
 - At `/quit`, a **curator** graph turns the session into memory updates using structured output (*the model proposes, code disposes*). Then the session's thread is deleted, so no raw transcript is kept.
 
