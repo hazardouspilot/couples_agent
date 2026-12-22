@@ -1,0 +1,213 @@
+// Couples companion: browser side. Plain JavaScript, no build step.
+// All text from people and the model is set with textContent, never innerHTML.
+
+const $ = (id) => document.getElementById(id);
+let me = null;        // {role, names}
+let ws = null;
+let reconnectDelay = 1000;
+let sessionOver = false;
+
+// --- accounts ---
+
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+    credentials: "same-origin",
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || `Request failed (${res.status})`);
+  return data;
+}
+
+function showAuth() {
+  $("chat").hidden = true;
+  $("auth").hidden = false;
+}
+
+document.querySelectorAll(".tabs button").forEach((b) => {
+  b.addEventListener("click", () => {
+    document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("active", x === b));
+    ["login", "join", "register"].forEach((t) => { $(`form-${t}`).hidden = t !== b.dataset.tab; });
+    $("auth-error").textContent = "";
+  });
+});
+
+for (const kind of ["login", "join", "register"]) {
+  $(`form-${kind}`).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("auth-error").textContent = "";
+    const body = Object.fromEntries(new FormData(e.target).entries());
+    try {
+      await api(`/api/${kind}`, body);
+      e.target.reset();
+      await start();
+    } catch (err) {
+      $("auth-error").textContent = err.message;
+    }
+  });
+}
+
+// --- the session ---
+
+function nameOf(role) { return me.names[role] || role; }
+function otherRole() { return me.role === "partner_a" ? "partner_b" : "partner_a"; }
+
+function addItem(cls, text, who) {
+  const li = document.createElement("li");
+  li.className = cls;
+  if (who) {
+    const span = document.createElement("span");
+    span.className = "who";
+    span.textContent = who;
+    li.appendChild(span);
+  }
+  li.appendChild(document.createTextNode(text));
+  $("log").appendChild(li);
+  li.scrollIntoView({ block: "end" });
+}
+
+function render(event) {
+  switch (event.type) {
+    case "message":
+      addItem(event.speaker === me.role ? "me" : "them", event.text, nameOf(event.speaker));
+      break;
+    case "agent":
+      addItem("agent", event.text, "Companion");
+      break;
+    case "display":
+      addItem("display", event.text, event.private ? "Only you can see this" : "Support services");
+      break;
+    case "notice":
+      addItem("notice", event.text);
+      break;
+  }
+}
+
+function onEvent(event) {
+  if (event.type === "hello") {
+    $("log").replaceChildren();
+    const welcome = event.gap
+      ? `Welcome back, ${event.names.partner_a} and ${event.names.partner_b}. It's been ${event.gap} since your last session.`
+      : `Welcome, ${event.names.partner_a} and ${event.names.partner_b}.`;
+    addItem("notice", welcome);
+    if (me.offline) addItem("notice", "No API key is set on the server, so the companion can't reply yet.");
+    event.log.forEach(render);
+  } else if (event.type === "presence") {
+    const here = event.online.includes(otherRole());
+    $("presence").textContent = here ? ` · ${nameOf(otherRole())} is here` : ` · ${nameOf(otherRole())} isn't connected`;
+  } else if (event.type === "status") {
+    const bits = [];
+    if (event.exercise) bits.push(`In the ${event.exercise}.`);
+    if (event.busy) bits.push("The companion is thinking...");
+    else if (event.expected) bits.push(event.expected === me.role ? "Your turn to answer." : `Waiting on ${nameOf(event.expected)}.`);
+    $("status").textContent = bits.join(" ");
+    $("btn-stop").hidden = !event.exercise;
+    $("btn-debrief").hidden = !!event.exercise;
+  } else if (event.type === "ended") {
+    sessionOver = true;
+    if (ws) ws.close();
+    $("ended-title").textContent = event.reason === "safety" ? "This session has ended" : "Session ended";
+    const body = $("ended-body");
+    body.replaceChildren();
+    const p = document.createElement("p");
+    p.textContent = event.reason === "safety"
+      ? "Take care. The support services shown are there whenever you need them."
+      : (event.notes.length ? "What I'll remember:" : "Nothing new to remember from this one.");
+    body.appendChild(p);
+    const ul = document.createElement("ul");
+    event.notes.forEach((n) => { const li = document.createElement("li"); li.textContent = n; ul.appendChild(li); });
+    body.appendChild(ul);
+    $("ended-dialog").showModal();
+  } else {
+    render(event);
+  }
+}
+
+function connect() {
+  sessionOver = false;
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onopen = () => { reconnectDelay = 1000; $("send").disabled = false; };
+  ws.onmessage = (m) => onEvent(JSON.parse(m.data));
+  ws.onclose = (e) => {
+    $("send").disabled = true;
+    if (e.code === 4401) { showAuth(); return; }
+    if (e.code === 4403) {
+      $("status").textContent = "This address isn't allowed. Open the app from the address the server gave you.";
+      return;
+    }
+    if (sessionOver) return;
+    $("status").textContent = "Reconnecting...";
+    setTimeout(connect, reconnectDelay);
+    reconnectDelay = Math.min(reconnectDelay * 2, 15000);
+  };
+}
+
+function send(event) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(event));
+}
+
+$("composer").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (!text) return;
+  send({ type: "say", text });
+  $("text").value = "";
+});
+$("text").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("composer").requestSubmit(); }
+});
+
+$("menu-btn").addEventListener("click", () => { $("menu").hidden = !$("menu").hidden; });
+const menuAction = (id, fn) => $(id).addEventListener("click", () => { $("menu").hidden = true; fn(); });
+menuAction("btn-debrief", () => send({ type: "start_exercise" }));
+menuAction("btn-stop", () => send({ type: "stop_exercise" }));
+menuAction("btn-support", () => send({ type: "support" }));
+menuAction("btn-end", () => {
+  if (confirm("End the session for both of you and save what to remember?")) send({ type: "end" });
+});
+menuAction("btn-logout", async () => {
+  sessionOver = true;
+  if (ws) ws.close();
+  await api("/api/logout", {});
+  showAuth();
+});
+menuAction("btn-memory", async () => {
+  const body = $("memory-body");
+  body.replaceChildren();
+  const docs = await api("/api/memory");
+  if (!docs.length) body.textContent = "Nothing stored yet. This fills in as you use the app.";
+  for (const d of docs) {
+    const btn = document.createElement("button");
+    btn.textContent = `${d.title} (updated ${d.updated})`;
+    btn.style.display = "block";
+    btn.style.margin = "6px 0";
+    btn.addEventListener("click", async () => {
+      const doc = await api(`/api/memory/${d.id}`);
+      const pre = document.createElement("pre");
+      pre.textContent = doc.content;
+      btn.after(pre);
+    }, { once: true });
+    body.appendChild(btn);
+  }
+  $("memory-dialog").showModal();
+});
+$("memory-close").addEventListener("click", () => $("memory-dialog").close());
+$("ended-new").addEventListener("click", () => { $("ended-dialog").close(); connect(); });
+
+async function start() {
+  try {
+    me = await api("/api/me");
+  } catch {
+    showAuth();
+    return;
+  }
+  $("auth").hidden = true;
+  $("chat").hidden = false;
+  $("couple-names").textContent = `${me.names.partner_a} & ${me.names.partner_b}`;
+  connect();
+}
+
+start();

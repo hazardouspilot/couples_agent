@@ -23,7 +23,31 @@ Without a key, the app runs in offline mode: the safety gate and local commands 
 | + LLM classifier and rubric (live, costs money) | `python evals/run_evals.py --classifier --rubric --label name` |
 | Held-out safety set | `python evals/run_evals.py --dataset safety_holdout.jsonl --classifier` |
 | Prometheus + Grafana | `docker compose up -d`, then Grafana at http://localhost:3000 |
+| Web app (two devices) | `python server.py`, then http://localhost:8080 |
 | The CLI in Docker | `docker compose run --rm --service-ports app` |
+
+## Web app: two devices, one session
+
+Each partner opens the app on their own phone or laptop and logs in as themselves; the server knows who is speaking, so there's no `/a` and `/b`.
+
+```powershell
+.venv\Scripts\pip install -e ".[dev]"
+.venv\Scripts\python server.py      # http://localhost:8080
+```
+
+First time: one partner uses **Create** (couple username, a couple password to share, both names, and their own password). The other uses **Join** once with the couple password and sets their own. After that, both use **Log in**.
+
+**Reaching it from both phones.** Install [Tailscale](https://tailscale.com) on the laptop and both phones, on the same tailnet, then run `tailscale serve --bg 8080` on the laptop. It gives an `https://<laptop>.<tailnet>.ts.net` address that only your own devices can open. HTTPS matters: phone browsers only allow the microphone (needed for voice later) on HTTPS pages. If the WebSocket is refused because the address differs from what the server sees, add it to `COUPLES_AGENT_ALLOWED_ORIGINS` in `.env`.
+
+How it works (`app/web/`):
+
+- **`server.py`**: FastAPI. Login endpoints set an HttpOnly cookie holding a random token (only its SHA-256 is stored). `/ws` is the live session: it checks the cookie and the browser's Origin, then relays events.
+- **`live.py`**: one `LiveSession` per couple. An `asyncio.Lock` runs one turn at a time, so two messages sent at once each pass the safety gate in order and never race on the same LangGraph thread. Every event is broadcast to all devices of both partners.
+- The graph is unchanged. The server runs it with `astream()` and an `AsyncSqliteSaver`; LangGraph runs the sync nodes in worker threads, so the other partner's device stays responsive while the model thinks.
+- **Exercise turns**: a question addressed to one partner only accepts that partner's answer; the other gets a private note.
+- **Support services** from the menu show only on the device of the partner who asked, with no model call and nothing logged.
+- **End session** runs the curator, then deletes the thread, as `/quit` does in the CLI. The on-screen log lives in memory only and is dropped with it. An abuse flag ends the session for both devices with no model reply (the IPV protocol).
+- `/metrics` is served by the same app.
 
 ## How a turn works
 

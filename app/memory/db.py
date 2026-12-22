@@ -43,6 +43,28 @@ CREATE TABLE IF NOT EXISTS couples (
     created_at TEXT NOT NULL
 );
 
+-- Each partner's own password, for the web app (step 1 of the two-device
+-- plan). The couple password above still works for the CLI and is what a
+-- partner uses once to JOIN; after that each logs in as themselves, which
+-- is what makes a per-partner private channel possible later.
+CREATE TABLE IF NOT EXISTS partner_logins (
+    couple_id INTEGER NOT NULL REFERENCES couples(id),
+    role TEXT NOT NULL CHECK (role IN ('partner_a', 'partner_b')),
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (couple_id, role)
+);
+
+-- Web login tokens. Only a SHA-256 of the token is stored, so a copy of
+-- the database can't be used to log in.
+CREATE TABLE IF NOT EXISTS auth_tokens (
+    token_hash TEXT PRIMARY KEY,
+    couple_id INTEGER NOT NULL REFERENCES couples(id),
+    role TEXT NOT NULL CHECK (role IN ('partner_a', 'partner_b')),
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     couple_id INTEGER NOT NULL REFERENCES couples(id),
@@ -164,6 +186,49 @@ def get_partner_names(couple_id: int) -> dict[str, str] | None:
     return {"partner_a": row["partner_a_name"], "partner_b": row["partner_b_name"]}
 
 
+# --- partner logins and web tokens ---
+
+def get_partner_login(couple_id: int, role: str) -> dict | None:
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM partner_logins WHERE couple_id = ? AND role = ?",
+            (couple_id, role),
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def create_partner_login(couple_id: int, role: str, password_hash: str):
+    """Raises sqlite3.IntegrityError if that partner already has a login."""
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO partner_logins (couple_id, role, password_hash, created_at) "
+            "VALUES (?, ?, ?, ?)",
+            (couple_id, role, password_hash, now_iso()),
+        )
+
+
+def save_token(token_hash: str, couple_id: int, role: str, expires_at: str):
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO auth_tokens (token_hash, couple_id, role, created_at, expires_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (token_hash, couple_id, role, now_iso(), expires_at),
+        )
+
+
+def get_token(token_hash: str) -> dict | None:
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM auth_tokens WHERE token_hash = ?", (token_hash,)
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def delete_token(token_hash: str):
+    with get_conn() as conn:
+        conn.execute("DELETE FROM auth_tokens WHERE token_hash = ?", (token_hash,))
+
+
 # --- sessions ---
 
 def start_session(couple_id: int) -> int:
@@ -268,6 +333,8 @@ def delete_couple_data(couple_id: int):
         )
         conn.execute("DELETE FROM memory_documents WHERE couple_id = ?", (couple_id,))
         conn.execute("DELETE FROM safety_events WHERE couple_id = ?", (couple_id,))
+        conn.execute("DELETE FROM auth_tokens WHERE couple_id = ?", (couple_id,))
+        conn.execute("DELETE FROM partner_logins WHERE couple_id = ?", (couple_id,))
         conn.execute("DELETE FROM exercise_records WHERE couple_id = ?", (couple_id,))
         conn.execute("DELETE FROM sessions WHERE couple_id = ?", (couple_id,))
         conn.execute("DELETE FROM couples WHERE id = ?", (couple_id,))

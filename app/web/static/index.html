@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2f5d62">
+  <title>Couples companion</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- Logged out: log in, create the couple account, or join it -->
+  <main id="auth" hidden>
+    <h1>Couples companion</h1>
+    <p class="small">A personal learning project, not counselling or a crisis service.
+      If either of you is in danger, call 000.</p>
+    <div class="tabs" role="tablist">
+      <button data-tab="login" class="active">Log in</button>
+      <button data-tab="join">Join</button>
+      <button data-tab="register">Create</button>
+    </div>
+
+    <form id="form-login" class="tab-panel">
+      <label>Couple username <input name="username" autocomplete="username" required></label>
+      <label>Your name <input name="my_name" required></label>
+      <label>Your password <input name="my_password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Log in</button>
+    </form>
+
+    <form id="form-join" class="tab-panel" hidden>
+      <p class="small">For the second partner, once: use the couple password your partner set,
+        then choose your own password.</p>
+      <label>Couple username <input name="username" required></label>
+      <label>Couple password <input name="couple_password" type="password" required></label>
+      <label>Your name <input name="my_name" required></label>
+      <label>Your own password (8+ characters) <input name="my_password" type="password" autocomplete="new-password" required minlength="8"></label>
+      <button type="submit">Join</button>
+    </form>
+
+    <form id="form-register" class="tab-panel" hidden>
+      <label>Couple username <input name="username" required></label>
+      <label>Couple password, to share with your partner <input name="couple_password" type="password" required minlength="8"></label>
+      <label>Your name <input name="my_name" required></label>
+      <label>Your partner's name <input name="partner_name" required></label>
+      <label>Your own password (8+ characters) <input name="my_password" type="password" autocomplete="new-password" required minlength="8"></label>
+      <button type="submit">Create</button>
+    </form>
+    <p id="auth-error" class="error" role="alert"></p>
+  </main>
+
+  <!-- Logged in: the shared session -->
+  <main id="chat" hidden>
+    <header>
+      <div>
+        <strong id="couple-names"></strong>
+        <span id="presence" class="small"></span>
+      </div>
+      <button id="menu-btn" aria-label="Menu">&#9776;</button>
+    </header>
+    <nav id="menu" hidden>
+      <button id="btn-debrief">Start conflict debrief</button>
+      <button id="btn-stop">Stop exercise</button>
+      <button id="btn-memory">What's remembered</button>
+      <button id="btn-support">Support services (just me)</button>
+      <button id="btn-end">End session and save</button>
+      <button id="btn-logout">Log out</button>
+    </nav>
+    <div id="status" class="small"></div>
+    <ol id="log" aria-live="polite"></ol>
+    <form id="composer">
+      <textarea id="text" rows="2" placeholder="Type a message" maxlength="4000"></textarea>
+      <button type="submit" id="send">Send</button>
+    </form>
+  </main>
+
+  <dialog id="memory-dialog">
+    <h2>What's remembered about you as a couple</h2>
+    <div id="memory-body"></div>
+    <button id="memory-close">Close</button>
+  </dialog>
+
+  <dialog id="ended-dialog">
+    <h2 id="ended-title">Session ended</h2>
+    <div id="ended-body"></div>
+    <button id="ended-new">Start a new session</button>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

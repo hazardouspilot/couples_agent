@@ -131,3 +131,26 @@ def sweep_orphan_threads(checkpointer: SqliteSaver, keep_session_ids: set[int] =
     for tid in thread_ids - keep:
         checkpointer.delete_thread(tid)
     return sorted(thread_ids - keep)
+
+
+# --- async versions, for the web server ---
+#
+# LANGGRAPH CONCEPT: ASYNC GRAPHS
+# The same compiled graph can run with .ainvoke() / .astream(). Nodes here
+# are plain sync functions; under astream LangGraph runs each one in a
+# worker thread, so the server's event loop stays free to serve the other
+# partner's device while the model is thinking. The checkpointer must be
+# the async one (AsyncSqliteSaver): the sync SqliteSaver has no async
+# methods, and astream would fail on the first save.
+
+async def adelete_session_thread(checkpointer, session_id: int):
+    await checkpointer.adelete_thread(thread_id_for(session_id))
+
+
+async def asweep_orphan_threads(checkpointer, keep_session_ids: set[int] = frozenset()):
+    """Async sweep_orphan_threads: run at server startup."""
+    keep = {thread_id_for(s) for s in keep_session_ids}
+    thread_ids = {c.config["configurable"]["thread_id"] async for c in checkpointer.alist(None)}
+    for tid in thread_ids - keep:
+        await checkpointer.adelete_thread(tid)
+    return sorted(thread_ids - keep)

@@ -14,12 +14,18 @@ dependencies = [
     "langchain-core==1.8.4",              # messages, @tool, chat-model interface
     "langchain-anthropic==1.7.12",        # ChatAnthropic
     "prometheus-client==0.26.0",          # /metrics endpoint
+    # Web app (server.py): two devices, one session.
+    "fastapi==0.168.4",                   # HTTP API + WebSocket endpoint
+    "uvicorn==0.58.0",                    # ASGI server that runs FastAPI
+    "websockets==17.4",                   # WebSocket support for uvicorn
+    "aiosqlite==0.22.1",                  # AsyncSqliteSaver's driver
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest==9.2.0",
     "ruff==0.17.6",
+    "httpx==0.29.0",                      # FastAPI's TestClient
 ]
 
 [build-system]
@@ -28,6 +34,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["app*"]
+
+[tool.setuptools.package-data]
+"app.web" = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
