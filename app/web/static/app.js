@@ -26,9 +26,9 @@ function showAuth() {
   $("auth").hidden = false;
 }
 
-document.querySelectorAll(".tabs button").forEach((b) => {
+document.querySelectorAll(".auth-tabs button").forEach((b) => {
   b.addEventListener("click", () => {
-    document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("active", x === b));
+    document.querySelectorAll(".auth-tabs button").forEach((x) => x.classList.toggle("active", x === b));
     ["login", "join", "register"].forEach((t) => { $(`form-${t}`).hidden = t !== b.dataset.tab; });
     $("auth-error").textContent = "";
   });
@@ -54,7 +54,7 @@ for (const kind of ["login", "join", "register"]) {
 function nameOf(role) { return me.names[role] || role; }
 function otherRole() { return me.role === "partner_a" ? "partner_b" : "partner_a"; }
 
-function addItem(cls, text, who) {
+function addItem(cls, text, who, list = "log") {
   const li = document.createElement("li");
   li.className = cls;
   if (who) {
@@ -64,7 +64,7 @@ function addItem(cls, text, who) {
     li.appendChild(span);
   }
   li.appendChild(document.createTextNode(text));
-  $("log").appendChild(li);
+  $(list).appendChild(li);
   li.scrollIntoView({ block: "end" });
 }
 
@@ -85,6 +85,23 @@ function render(event) {
   }
 }
 
+function renderPrivate(event) {
+  const labels = { me: ["me", "You"], coach: ["agent", "Companion (just you)"],
+                   display: ["display", "Support services"], notice: ["notice", ""] };
+  const [cls, who] = labels[event.from] || ["notice", ""];
+  addItem(cls, event.text, who, "private-log");
+  if (event.from !== "me" && $("view-private").hidden) $("private-dot").hidden = false;
+}
+
+document.querySelectorAll("[data-view]").forEach((b) => {
+  b.addEventListener("click", () => {
+    document.querySelectorAll("[data-view]").forEach((x) => x.classList.toggle("active", x === b));
+    $("view-together").hidden = b.dataset.view !== "together";
+    $("view-private").hidden = b.dataset.view !== "private";
+    if (b.dataset.view === "private") $("private-dot").hidden = true;
+  });
+});
+
 function onEvent(event) {
   if (event.type === "hello") {
     $("log").replaceChildren();
@@ -94,6 +111,8 @@ function onEvent(event) {
     addItem("notice", welcome);
     if (me.offline) addItem("notice", "No API key is set on the server, so the companion can't reply yet.");
     event.log.forEach(render);
+    $("private-log").replaceChildren();
+    event.private_log.forEach(renderPrivate);
   } else if (event.type === "presence") {
     const here = event.online.includes(otherRole());
     $("presence").textContent = here ? ` · ${nameOf(otherRole())} is here` : ` · ${nameOf(otherRole())} isn't connected`;
@@ -105,6 +124,10 @@ function onEvent(event) {
     $("status").textContent = bits.join(" ");
     $("btn-stop").hidden = !event.exercise;
     $("btn-debrief").hidden = !!event.exercise;
+  } else if (event.type === "private") {
+    renderPrivate(event);
+  } else if (event.type === "private_status") {
+    $("private-status").textContent = event.busy ? "The companion is thinking..." : "";
   } else if (event.type === "ended") {
     sessionOver = true;
     if (ws) ws.close();
@@ -129,10 +152,15 @@ function connect() {
   sessionOver = false;
   const proto = location.protocol === "https:" ? "wss" : "ws";
   ws = new WebSocket(`${proto}://${location.host}/ws`);
-  ws.onopen = () => { reconnectDelay = 1000; $("send").disabled = false; };
+  ws.onopen = () => {
+    reconnectDelay = 1000;
+    $("send").disabled = false;
+    $("private-send").disabled = false;
+  };
   ws.onmessage = (m) => onEvent(JSON.parse(m.data));
   ws.onclose = (e) => {
     $("send").disabled = true;
+    $("private-send").disabled = true;
     if (e.code === 4401) { showAuth(); return; }
     if (e.code === 4403) {
       $("status").textContent = "This address isn't allowed. Open the app from the address the server gave you.";
@@ -156,9 +184,18 @@ $("composer").addEventListener("submit", (e) => {
   send({ type: "say", text });
   $("text").value = "";
 });
-$("text").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("composer").requestSubmit(); }
+$("private-composer").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("private-text").value.trim();
+  if (!text) return;
+  send({ type: "private", text });
+  $("private-text").value = "";
 });
+for (const [box, form] of [["text", "composer"], ["private-text", "private-composer"]]) {
+  $(box).addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $(form).requestSubmit(); }
+  });
+}
 
 $("menu-btn").addEventListener("click", () => { $("menu").hidden = !$("menu").hidden; });
 const menuAction = (id, fn) => $(id).addEventListener("click", () => { $("menu").hidden = true; fn(); });

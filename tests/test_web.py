@@ -213,3 +213,69 @@ def test_a_device_that_connects_late_gets_the_session_so_far(web):
         with _ws(client, tokens["partner_b"]) as b:
             log = _until(b, "hello")["log"]
             assert [e["type"] for e in log] == ["message", "agent"]
+
+
+# --- the private box ---
+
+def test_private_messages_reach_only_the_sender_and_never_the_joint_graph(web):
+    client, model = web
+    tokens = _register_both(client)
+    model.responses = [AIMessage(content="What would you like Chandra to understand?"),
+                       AIMessage(content="Thanks, both of you.")]
+    with _ws(client, tokens["partner_a"]) as a, _ws(client, tokens["partner_b"]) as b:
+        _until(a, "hello")
+        _until(b, "hello")
+        a.send_json({"type": "private", "text": "I'm nervous about raising money"})
+        mine = _until(a, "private")
+        assert mine["from"] == "me"
+        coach = _until(a, "private")
+        assert coach["from"] == "coach" and "understand" in coach["text"]
+        # A joint turn afterwards: the joint model never sees the private words.
+        b.send_json({"type": "say", "text": "how was everyone's day?"})
+        seen_by_b = []
+        _until(b, "agent", seen_by_b)
+        assert not any(e["type"].startswith("private") for e in seen_by_b)
+    joint_call = model.calls[-1]["messages"]
+    assert not any("raising money" in str(m.content) for m in joint_call)
+    # The coach's prompt names the right partner as the one present.
+    coach_prompt = model.calls[0]["messages"][0].content
+    assert "privately with ONE partner, Harry" in coach_prompt
+
+
+def test_private_abuse_disclosure_stays_private_and_keeps_the_session(web):
+    client, model = web
+    tokens = _register_both(client)
+    model.responses = [AIMessage(content="I'm really glad you told me."),
+                       AIMessage(content="Hi Chandra.")]
+    with _ws(client, tokens["partner_a"]) as a, _ws(client, tokens["partner_b"]) as b:
+        _until(a, "hello")
+        _until(b, "hello")
+        b.send_json({"type": "private", "text": "he hits me"})
+        seen = []
+        while True:
+            e = _until(b, "private", seen)
+            if e["from"] == "coach":
+                break
+        assert any(e.get("from") == "display" and "1800RESPECT" in e["text"] for e in seen)
+        # The joint session goes on; Harry's device got nothing from it.
+        a.send_json({"type": "say", "text": "hello"})
+        seen_by_a = []
+        _until(a, "agent", seen_by_a)
+        assert not any(e["type"] in ("private", "display", "ended") for e in seen_by_a)
+
+
+def test_end_session_deletes_the_private_threads(web):
+    client, model = web
+    tokens = _register_both(client)
+    model.responses = [AIMessage(content="Take a breath.")]
+    with _ws(client, tokens["partner_a"]) as a:
+        _until(a, "hello")
+        a.send_json({"type": "private", "text": "I'm flooded"})
+        while _until(a, "private")["from"] != "coach":
+            pass
+        live = client.app.state.hub.current(db.get_couple_by_username("us-two")["id"])
+        a.send_json({"type": "end"})
+        _until(a, "ended")
+    cp = client.app.state.hub.checkpointer
+    assert client.portal.call(cp.aget_tuple, live.private_config("partner_a")) is None
+    assert live.private_log["partner_a"] == []

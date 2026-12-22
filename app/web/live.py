@@ -32,6 +32,7 @@ from app.graph import adelete_session_thread, thread_config
 from app.memory import db
 from app.nodes.context import compute_temporal_context
 from app.nodes.exercise import EXERCISE_KEY, EXERCISE_TITLE, expected_speaker
+from app.nodes.private import private_thread_id
 from app.observability import TURNS, MetricsCallback, turn_route
 from app.prompts import speaker_message
 from app.resources.crisis_resources import format_crisis_message
@@ -51,6 +52,7 @@ class LiveSession:
     graph: object
     checkpointer: object
     model: object
+    private_graph: object = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     sockets: dict[str, set[WebSocket]] = field(
         default_factory=lambda: {"partner_a": set(), "partner_b": set()})
@@ -61,10 +63,19 @@ class LiveSession:
     expected: str | None = None
     exercise: str | None = None
     tasks: set = field(default_factory=set)
+    # The private box: per partner, its own lock, thread and on-screen log.
+    private_locks: dict = field(default_factory=lambda: {
+        "partner_a": asyncio.Lock(), "partner_b": asyncio.Lock()})
+    private_log: dict = field(default_factory=lambda: {"partner_a": [], "partner_b": []})
+    private_started: set = field(default_factory=set)
 
     @property
     def config(self) -> dict:
         return {**thread_config(self.session_id), "callbacks": [METRICS_CALLBACK]}
+
+    def private_config(self, role: str) -> dict:
+        return {"configurable": {"thread_id": private_thread_id(self.session_id, role)},
+                "callbacks": [METRICS_CALLBACK]}
 
     # --- sending ---
 
@@ -96,7 +107,8 @@ class LiveSession:
     async def attach(self, role: str, ws: WebSocket):
         self.sockets[role].add(ws)
         await self._send(ws, {"type": "hello", "role": role, "names": self.names,
-                              "gap": self.gap, "log": self.log})
+                              "gap": self.gap, "log": self.log,
+                              "private_log": self.private_log[role]})
         await self._send(ws, self.status())
         await self.broadcast(self.presence(), log=False)
 
@@ -171,6 +183,44 @@ class LiveSession:
                                   "Back to talking freely."})
             await self.broadcast(self.status(), log=False)
 
+    async def private(self, role: str, text: str):
+        """One partner talking to the companion alone. Runs on that partner's
+        own thread and lock, so it works while a joint turn is running, and
+        every event goes only to that partner's devices."""
+        text = (text or "").strip()[:MAX_MESSAGE_CHARS]
+        if not text or self.private_graph is None:
+            return
+
+        async def send(event: dict):
+            self.private_log[role].append(event)
+            del self.private_log[role][:-MAX_LOG_EVENTS]
+            await self.send_to(role, event)
+
+        async with self.private_locks[role]:
+            if self.ended:
+                return
+            turn = {"messages": [speaker_message(text, role, self.names)], "speaker": role}
+            if role not in self.private_started:
+                turn = {**new_session_state(self.couple_id, self.session_id, self.names),
+                        "joint_mode": False, **turn}
+            await send({"type": "private", "from": "me", "text": text})
+            await self.send_to(role, {"type": "private_status", "busy": True})
+            config = self.private_config(role)
+            try:
+                await self.private_graph.ainvoke(turn, config)
+                self.private_started.add(role)
+                state = (await self.private_graph.aget_state(config)).values
+            except Exception as e:
+                await self.send_to(role, {"type": "private", "from": "notice", "text":
+                                          f"Something went wrong ({type(e).__name__}). "
+                                          "Please try again."})
+                return
+            finally:
+                await self.send_to(role, {"type": "private_status", "busy": False})
+            for text_block in state.get("display", []):
+                await send({"type": "private", "from": "display", "text": text_block})
+            await send({"type": "private", "from": "coach", "text": state["messages"][-1].text})
+
     async def show_support(self, role: str):
         """Support services on the asking partner's devices only, with no
         model call and nothing logged: asking for help is private."""
@@ -206,6 +256,10 @@ class LiveSession:
             db.end_session(self.session_id)
         with contextlib.suppress(Exception):
             await adelete_session_thread(self.checkpointer, self.session_id)
+        for role in self.private_log:  # private threads: never curated, always deleted
+            with contextlib.suppress(Exception):
+                await self.checkpointer.adelete_thread(private_thread_id(self.session_id, role))
+            self.private_log[role].clear()
         self.log.clear()
         await self.broadcast({"type": "ended", "reason": reason, "notes": notes}, log=False)
 
@@ -213,8 +267,9 @@ class LiveSession:
 class SessionHub:
     """The live session for each couple, created when a device connects."""
 
-    def __init__(self, graph, checkpointer, model):
+    def __init__(self, graph, checkpointer, model, private_graph=None):
         self.graph, self.checkpointer, self.model = graph, checkpointer, model
+        self.private_graph = private_graph
         self.sessions: dict[int, LiveSession] = {}
         self._lock = asyncio.Lock()
 
@@ -227,7 +282,7 @@ class SessionHub:
             session_id = db.start_session(couple_id)
             _, _, gap = compute_temporal_context(couple_id, session_id)
             live = LiveSession(couple_id, session_id, names, gap, self.graph,
-                               self.checkpointer, self.model)
+                               self.checkpointer, self.model, self.private_graph)
             self.sessions[couple_id] = live
             return live
 

@@ -13,7 +13,7 @@
     <h1>Couples companion</h1>
     <p class="small">A personal learning project, not counselling or a crisis service.
       If either of you is in danger, call 000.</p>
-    <div class="tabs" role="tablist">
+    <div class="tabs auth-tabs" role="tablist">
       <button data-tab="login" class="active">Log in</button>
       <button data-tab="join">Join</button>
       <button data-tab="register">Create</button>
@@ -64,12 +64,29 @@
       <button id="btn-end">End session and save</button>
       <button id="btn-logout">Log out</button>
     </nav>
-    <div id="status" class="small"></div>
-    <ol id="log" aria-live="polite"></ol>
-    <form id="composer">
-      <textarea id="text" rows="2" placeholder="Type a message" maxlength="4000"></textarea>
-      <button type="submit" id="send">Send</button>
-    </form>
+    <div class="tabs" role="tablist">
+      <button data-view="together" class="active">Together</button>
+      <button data-view="private">Just me <span id="private-dot" hidden>&bull;</span></button>
+    </div>
+    <section id="view-together" class="view">
+      <div id="status" class="small"></div>
+      <ol id="log" class="log" aria-live="polite"></ol>
+      <form id="composer" class="composer">
+        <textarea id="text" rows="2" placeholder="Type a message" maxlength="4000"></textarea>
+        <button type="submit" id="send">Send</button>
+      </form>
+    </section>
+    <section id="view-private" class="view" hidden>
+      <p class="small">Only you can see this. The companion can help you find words or
+        calm down before saying something together. Nothing here is shown to your partner
+        or saved.</p>
+      <div id="private-status" class="small"></div>
+      <ol id="private-log" class="log" aria-live="polite"></ol>
+      <form id="private-composer" class="composer">
+        <textarea id="private-text" rows="2" placeholder="Just between you and the companion" maxlength="4000"></textarea>
+        <button type="submit" id="private-send">Send</button>
+      </form>
+    </section>
   </main>
 
   <dialog id="memory-dialog">

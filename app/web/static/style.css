@@ -29,18 +29,21 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 #menu { display: grid; gap: 6px; margin: 8px 0; }
 #menu button { background: var(--card); color: var(--ink); border: 1px solid var(--line); text-align: left; }
 #status { min-height: 1.3em; margin: 4px 0; }
-#log { list-style: none; margin: 0; padding: 0; flex: 1; overflow-y: auto; }
-#log li { margin: 8px 0; max-width: 85%; padding: 10px 12px; border-radius: 12px;
+#chat .view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.log { list-style: none; margin: 0; padding: 0; flex: 1; overflow-y: auto; }
+.log li { margin: 8px 0; max-width: 85%; padding: 10px 12px; border-radius: 12px;
   white-space: pre-wrap; overflow-wrap: anywhere; }
-#log li .who { display: block; font-size: .75rem; color: var(--muted); margin-bottom: 2px; }
-#log li.me { margin-left: auto; background: var(--me); color: #fff; }
-#log li.me .who { color: #d8e6e7; }
-#log li.them { background: var(--them); }
-#log li.agent { background: var(--agent); border: 1px solid var(--line); }
-#log li.display { max-width: 100%; background: var(--warn); border: 1px solid var(--line); }
-#log li.notice { max-width: 100%; text-align: center; font-size: .85rem; color: var(--muted); padding: 4px; }
-#composer { display: flex; gap: 8px; padding: 8px 0 max(12px, env(safe-area-inset-bottom)); }
-#composer textarea { resize: none; }
+.log li .who { display: block; font-size: .75rem; color: var(--muted); margin-bottom: 2px; }
+.log li.me { margin-left: auto; background: var(--me); color: #fff; }
+.log li.me .who { color: #d8e6e7; }
+.log li.them { background: var(--them); }
+.log li.agent { background: var(--agent); border: 1px solid var(--line); }
+.log li.display { max-width: 100%; background: var(--warn); border: 1px solid var(--line); }
+.log li.notice { max-width: 100%; text-align: center; font-size: .85rem; color: var(--muted); padding: 4px; }
+.composer { display: flex; gap: 8px; padding: 8px 0 max(12px, env(safe-area-inset-bottom)); }
+.composer textarea { resize: none; }
 dialog { max-width: 640px; width: calc(100% - 32px); border: 1px solid var(--line);
   border-radius: 12px; background: var(--card); color: var(--ink); }
 dialog pre { white-space: pre-wrap; }
+#view-private .log li.agent { border-style: dashed; }
+#private-dot { color: #e0a100; }

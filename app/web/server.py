@@ -32,6 +32,7 @@ from pydantic import BaseModel
 from app.graph import asweep_orphan_threads, build_graph
 from app.memory import auth, db, memory_store, timeutil
 from app.model import OfflineChatModel, get_model, get_safety_classifier
+from app.nodes.private import build_private_graph
 from app.web.live import SessionHub
 
 COOKIE = "couples_token"
@@ -74,7 +75,8 @@ def create_app(model=None, classifier=None, checkpoint_path: str | None = None) 
         async with AsyncSqliteSaver.from_conn_string(path) as checkpointer:
             await asweep_orphan_threads(checkpointer)  # no session is live at startup
             graph = build_graph(chat_model, checkpointer, safety_classifier)
-            app.state.hub = SessionHub(graph, checkpointer, chat_model)
+            private_graph = build_private_graph(chat_model, checkpointer, safety_classifier)
+            app.state.hub = SessionHub(graph, checkpointer, chat_model, private_graph)
             app.state.offline = isinstance(chat_model, OfflineChatModel)
             yield
 
@@ -210,6 +212,8 @@ def create_app(model=None, classifier=None, checkpoint_path: str | None = None) 
                     _run(live, live.say(role, "Let's do a conflict debrief.", start_exercise=True))
                 elif kind == "stop_exercise":
                     _run(live, live.stop_exercise(role))
+                elif kind == "private":
+                    _run(live, live.private(role, str(event.get("text", ""))))
                 elif kind == "support":
                     await live.show_support(role)
                 elif kind == "end":

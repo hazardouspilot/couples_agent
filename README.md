@@ -47,6 +47,7 @@ How it works (`app/web/`):
 - **Exercise turns**: a question addressed to one partner only accepts that partner's answer; the other gets a private note.
 - **Support services** from the menu show only on the device of the partner who asked, with no model call and nothing logged.
 - **End session** runs the curator, then deletes the thread, as `/quit` does in the CLI. The on-screen log lives in memory only and is dropped with it. An abuse flag ends the session for both devices with no model reply (the IPV protocol).
+- **Just me** (the private box): each partner can talk to the companion alone on their own device. It runs on a separate graph and thread per partner (`app/nodes/private.py`): `load_context -> safety_gate -> coach | private_crisis -> private_check`. The joint graph never holds a private message, so nothing can leak into the shared conversation, and nothing private is curated into memory; the threads are deleted at session end. A private abuse disclosure shows support services on that device only and does not end the joint session, which would signal to the other partner that something was said.
 - `/metrics` is served by the same app.
 
 ## How a turn works
