@@ -246,9 +246,9 @@ class LiveSession:
     async def end(self, role: str):
         async with self.lock:
             if not self.ended:
-                await self.broadcast({"type": "notice", "text":
-                                      f"{self.names[role]} ended the session. "
-                                      "Saving what to remember..."}, log=False)
+                # A status, not a log line: the device shows it while the
+                # curator runs and clears it when "ended" arrives.
+                await self.broadcast({"type": "ending", "by": role}, log=False)
                 await self._finish(curate=True, reason="ended")
 
     async def _finish(self, curate: bool, reason: str):

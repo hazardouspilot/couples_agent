@@ -123,6 +123,38 @@ function suggestCheckin() {
   $("log").appendChild(li);
 }
 
+// The end of a session: the composers go and a summary card is added at
+// the end of the conversation, so everything above it stays readable.
+function setEnded(ended) {
+  $("chat").classList.toggle("ended", ended);
+  $("send").disabled = ended;
+  $("private-send").disabled = ended;
+}
+
+function showEndedCard(event) {
+  const li = document.createElement("li");
+  li.className = "ended-card";
+  const h = document.createElement("strong");
+  h.textContent = event.reason === "safety" ? "This session has ended" : "Session ended";
+  li.appendChild(h);
+  const p = document.createElement("p");
+  p.textContent = event.reason === "safety"
+    ? "Take care. The support services shown are there whenever you need them."
+    : (event.notes.length ? "Saved. What I'll remember:" : "Nothing new to remember from this one.");
+  li.appendChild(p);
+  if (event.notes.length) {
+    const ul = document.createElement("ul");
+    event.notes.forEach((n) => { const item = document.createElement("li"); item.textContent = n; ul.appendChild(item); });
+    li.appendChild(ul);
+  }
+  const b = document.createElement("button");
+  b.textContent = "Start a new session";
+  b.addEventListener("click", () => { setEnded(false); connect(); });
+  li.appendChild(b);
+  $("log").appendChild(li);
+  li.scrollIntoView({ block: "end" });
+}
+
 function onEvent(event) {
   if (event.type === "hello") {
     $("log").replaceChildren();
@@ -152,21 +184,16 @@ function onEvent(event) {
     renderPrivate(event);
   } else if (event.type === "private_status") {
     $("private-status").textContent = event.busy ? "The companion is thinking..." : "";
+  } else if (event.type === "ending") {
+    $("status").textContent = `${nameOf(event.by)} ended the session. Saving what to remember...`;
+    setEnded(true);
   } else if (event.type === "ended") {
     sessionOver = true;
     if (ws) ws.close();
-    $("ended-title").textContent = event.reason === "safety" ? "This session has ended" : "Session ended";
-    const body = $("ended-body");
-    body.replaceChildren();
-    const p = document.createElement("p");
-    p.textContent = event.reason === "safety"
-      ? "Take care. The support services shown are there whenever you need them."
-      : (event.notes.length ? "What I'll remember:" : "Nothing new to remember from this one.");
-    body.appendChild(p);
-    const ul = document.createElement("ul");
-    event.notes.forEach((n) => { const li = document.createElement("li"); li.textContent = n; ul.appendChild(li); });
-    body.appendChild(ul);
-    $("ended-dialog").showModal();
+    $("status").textContent = "";
+    setEnded(true);
+    document.querySelector('[data-view="together"]').click();  // the card is in this view
+    showEndedCard(event);
   } else {
     render(event);
   }
@@ -255,7 +282,6 @@ menuAction("btn-memory", async () => {
   $("memory-dialog").showModal();
 });
 $("memory-close").addEventListener("click", () => $("memory-dialog").close());
-$("ended-new").addEventListener("click", () => { $("ended-dialog").close(); connect(); });
 
 async function start() {
   try {

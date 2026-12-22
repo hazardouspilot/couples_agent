@@ -191,8 +191,13 @@ def test_end_session_curates_then_deletes_the_thread(web):
         _until(a, "agent")
         live = client.app.state.hub.current(db.get_couple_by_username("us-two")["id"])
         a.send_json({"type": "end"})
-        ended = _until(a, "ended")
+        seen = []
+        ended = _until(a, "ended", seen)
         assert ended["reason"] == "ended"
+        # "Saving..." is a status the device clears on "ended", not a log line.
+        assert [e for e in seen if e["type"] == "ending"] == [{"type": "ending",
+                                                             "by": "partner_a"}]
+        assert not any(e["type"] == "notice" for e in seen)
     assert live.ended and live.log == []
     with db.get_conn() as conn:
         row = conn.execute("SELECT ended_at FROM sessions WHERE id = ?",
