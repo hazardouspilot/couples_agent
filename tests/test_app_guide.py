@@ -57,4 +57,4 @@ def test_cli_prompt_is_the_default():
 
 def test_private_guide_says_nothing_there_is_saved():
     guide = app_guide.PRIVATE_GUIDE_WEB
-    assert "never saved" in guide and app_guide.TAB_PRIVATE in guide
+    assert "Nothing here is ever saved" in guide and app_guide.TAB_PRIVATE in guide
