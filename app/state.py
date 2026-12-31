@@ -50,6 +50,8 @@ class CoupleState(TypedDict):
     session_id: int
     partner_names: dict[str, str]        # {"partner_a": "Jordan", "partner_b": "Riley"}
     joint_mode: bool                     # True in v1; drives the IPV display rules
+    surface: Literal["cli", "web"]       # which app is in use: picks the prompt's
+    #   HOW THIS APP WORKS section (app_guide.py)
 
     # Set every turn by the CLI.
     speaker: Speaker                     # who typed this turn
@@ -89,7 +91,7 @@ class CoupleState(TypedDict):
 
 
 def new_session_state(couple_id: int, session_id: int,
-                      partner_names: dict[str, str]) -> dict:
+                      partner_names: dict[str, str], surface: str = "cli") -> dict:
     """Everything except messages/speaker, for the first invoke of a
     session. Later turns only pass the new message and speaker; the
     checkpointer supplies the rest."""
@@ -98,6 +100,7 @@ def new_session_state(couple_id: int, session_id: int,
         "session_id": session_id,
         "partner_names": partner_names,
         "joint_mode": True,
+        "surface": surface,
         "now_text": None,
         "temporal_context": None,
         "profile_overview": None,

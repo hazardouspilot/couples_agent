@@ -67,7 +67,8 @@ def make_crisis_node(model):
         system = build_system_prompt(partner_names=state["partner_names"],
                                      speaker=state.get("speaker"),
                                      now_text=state.get("now_text"),
-                                     safety_note=note)
+                                     safety_note=note,
+                                     surface=state.get("surface"))
         try:
             reply = replier.invoke([SystemMessage(content=system), *state["messages"]])
         except Exception:  # API down, refusal error, anything: still answer

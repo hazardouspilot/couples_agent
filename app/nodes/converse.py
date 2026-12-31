@@ -56,6 +56,7 @@ def make_converse_node(model):
             active_exercise=state.get("active_exercise"),
             safety_note=EARLIER_SAFETY_NOTE if state.get("safety_flags") else None,
             lookups_done=capped,  # tells the model WHY tools are off (see prompts.py)
+            surface=state.get("surface"),
         )
         messages = [SystemMessage(content=system), *state["messages"]]
 

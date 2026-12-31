@@ -186,7 +186,8 @@ def make_reflect_node(model):
         system = build_system_prompt(partner_names=state["partner_names"],
                                      speaker=state.get("speaker"),
                                      now_text=state.get("now_text"),
-                                     task_note=chosen.reflection_note.format(answers=answers))
+                                     task_note=chosen.reflection_note.format(answers=answers),
+                                     surface=state.get("surface"))
         try:
             reply = replier.invoke([SystemMessage(content=system), *state["messages"]])
         except Exception:

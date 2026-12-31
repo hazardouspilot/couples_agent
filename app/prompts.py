@@ -15,8 +15,10 @@ partners with neutrality as a hard rule (SPEC: Couples-specific design).
 
 from langchain_core.messages import AnyMessage, HumanMessage
 
+from app.app_guide import app_guide
+
 SYSTEM_PROMPT = """You are a relationship-skills companion for a couple, used by \
-both partners together at one keyboard. You were built as a learning project and \
+both partners together. You were built as a learning project and \
 say so when it's relevant: you are not a therapist, not couples therapy, not a \
 crisis service, and not a substitute for professional help.
 
@@ -137,10 +139,13 @@ def build_system_prompt(
     safety_note: str | None = None,
     lookups_done: bool = False,
     task_note: str | None = None,
+    surface: str | None = None,
 ) -> str:
-    """Base persona plus the per-turn facts, each computed in Python."""
+    """Base persona, how the app works (app_guide.py, for `surface`: "web"
+    or the CLI), then the per-turn facts, each computed in Python."""
     a, b = partner_names["partner_a"], partner_names["partner_b"]
-    prompt = SYSTEM_PROMPT + f"\n\nTHE COUPLE: {a} and {b}."
+    prompt = SYSTEM_PROMPT + "\n\n" + app_guide(surface)
+    prompt += f"\n\nTHE COUPLE: {a} and {b}."
     if speaker:
         prompt += f" {partner_names[speaker]} is typing this turn."
     if turn_note:
@@ -154,7 +159,7 @@ def build_system_prompt(
     if profile_overview:
         prompt += (
             "\n\nCONTINUITY NOTES (written by you at the end of past sessions; both "
-            "partners can read them via /memory). Use them for continuity where "
+            "partners can read them in the app). Use them for continuity where "
             "naturally relevant, but let the couple lead; today may be about "
             f"something else:\n{profile_overview}"
         )

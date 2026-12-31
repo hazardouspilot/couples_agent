@@ -151,7 +151,8 @@ class LiveSession:
                      if start_exercise else {})
             turn = {"messages": [speaker_message(text, role, self.names)], "speaker": role, **extra}
             if self.first_turn:
-                turn = {**new_session_state(self.couple_id, self.session_id, self.names), **turn}
+                turn = {**new_session_state(self.couple_id, self.session_id, self.names,
+                                            surface="web"), **turn}
 
             await self.broadcast({"type": "message", "speaker": role, "text": text})
             self.busy = True
@@ -215,7 +216,8 @@ class LiveSession:
                 return
             turn = {"messages": [speaker_message(text, role, self.names)], "speaker": role}
             if role not in self.private_started:
-                turn = {**new_session_state(self.couple_id, self.session_id, self.names),
+                turn = {**new_session_state(self.couple_id, self.session_id, self.names,
+                                            surface="web"),
                         "joint_mode": False, **turn}
             await send({"type": "private", "from": "me", "text": text})
             await self.send_to(role, {"type": "private_status", "busy": True})

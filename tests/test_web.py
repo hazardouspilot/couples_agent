@@ -301,3 +301,23 @@ def test_weekly_checkin_starts_from_the_menu_and_names_the_exercise(web):
         assert status["expected"] == "partner_a"
         a.send_json({"type": "start_exercise", "key": "love_maps"})  # one at a time
         assert "Stop it first" in _until(a, "notice")["text"]
+
+
+def test_web_session_prompts_explain_how_the_app_works(web):
+    """Found in the first full session: asked how to end, the companion said to
+    save important details first. Both web prompts now carry the app guide."""
+    client, model = web
+    tokens = _register_both(client)
+    model.responses = [AIMessage(content="Hi both."), AIMessage(content="Take your time.")]
+    with _ws(client, tokens["partner_a"]) as a:
+        _until(a, "hello")
+        a.send_json({"type": "say", "text": "we'd like to end soon"})
+        _until(a, "agent")
+        a.send_json({"type": "private", "text": "will this be remembered?"})
+        while _until(a, "private")["from"] != "coach":
+            pass
+    joint_prompt = model.calls[0]["messages"][0].content
+    assert "HOW THIS APP WORKS (the web app" in joint_prompt
+    assert 'tap "End session and save"' in joint_prompt
+    private_prompt = model.calls[1]["messages"][0].content
+    assert "Nothing here is ever saved" in private_prompt

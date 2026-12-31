@@ -33,6 +33,7 @@ session themselves at any time.
 from langchain_core.messages import AIMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
 
+from app.app_guide import PRIVATE_GUIDE_WEB
 from app.nodes.context import load_context
 from app.nodes.crisis import CRISIS_REPLY_FALLBACK
 from app.nodes.safety import NEUTRAL_FALLBACK, make_safety_gate, output_check
@@ -68,6 +69,8 @@ continue any other topic. If {me} feels afraid of {other} or unsafe at home, tel
 them gently that joint sessions aren't the right setting while that's going on, \
 that they can end this session at any time from the menu, and that nothing they \
 write here is shown to {other}.
+
+{guide}
 {extra}"""
 
 PRIVATE_NEUTRAL_FALLBACK = (
@@ -90,7 +93,8 @@ _CONCERN = {
 def _system(state: CoupleState, extra: str = "") -> str:
     names, me = state["partner_names"], state["speaker"]
     other = next(n for r, n in names.items() if r != me)
-    text = PRIVATE_PROMPT.format(me=names[me], other=other, extra=extra)
+    text = PRIVATE_PROMPT.format(me=names[me], other=other, guide=PRIVATE_GUIDE_WEB,
+                                 extra=extra)
     if state.get("now_text"):
         text += f"\nCURRENT DATE AND TIME: {state['now_text']}."
     return text
